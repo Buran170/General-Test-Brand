@@ -1,0 +1,20 @@
+{
+  // ---- HTML 内联样式校验 ----
+  // index.html 中内联了一整份由 npm run build:css 生成的压缩 Tailwind CSS（约 20KB）。
+  // 它是机器生成的，VS Code 的 CSS 校验器会对它报出 80+ 条误报
+  // （典型是 --tw-pan-x:; 这类「值为空的自定义属性」被判为「应为属性值」）。
+  // 关闭 html 内嵌样式校验即可消除；代价是手写的 CSS 也不再被 lint —— 本项目手写样式已稳定，可接受。
+  "html.validate.styles": false,
+
+  // 说明：内联 CSS 中原先还会残留 1 条兼容性提示
+  // （'-webkit-text-size-adjust' is not supported by ...），已由构建脚本移除该声明解决
+  // （原因见 scripts/build-css.mjs 内注释）。该检查本身不读 .browserslistrc，
+  // 也不受 css.validate / html.validate.styles 控制，故只能从产物侧处理。
+
+  // ---- Live Server（预览用，端口 5501）----
+  // 调试用的服务器在 5500（见 tasks.json / launch.json），两者分开以免抢占同一端口。
+  "liveServer.settings.host": "127.0.0.1",
+  "liveServer.settings.port": 5501,
+  "liveServer.settings.CustomBrowser": "chrome",
+  "liveServer.settings.donotShowInfoMsg": true
+}

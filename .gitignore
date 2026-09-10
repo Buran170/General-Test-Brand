@@ -1,0 +1,5 @@
+# 构建 Tailwind 用的依赖，运行页面本身不需要
+node_modules/
+
+# 构建产物副本（真实产物已内联进 index.html）
+build/

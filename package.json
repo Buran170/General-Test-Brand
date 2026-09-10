@@ -1,0 +1,15 @@
+{
+  "name": "general-test-brand",
+  "version": "1.0.0",
+  "private": true,
+  "description": "驻波动力工程实验室 · 推力监测与分析系统（单文件上位机）—— 仅用于把 Tailwind CSS 预编译并内联回 index.html",
+  "scripts": {
+    "build:css": "node ./scripts/build-css.mjs"
+  },
+  "devDependencies": {
+    "autoprefixer": "^10.5.5",
+    "cssnano": "^9.0.4",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17"
+  }
+}

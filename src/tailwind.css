@@ -1,0 +1,4 @@
+/* Tailwind 源码入口 —— 只作为构建输入，不直接参与页面加载 */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;

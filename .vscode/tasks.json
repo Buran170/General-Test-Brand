@@ -1,0 +1,58 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "启动本地服务器 (localhost:5500)",
+      "detail": "零依赖静态服务器，供「运行和调试」使用；由 launch.json 的 preLaunchTask 自动调用。",
+      "type": "shell",
+      "command": "node",
+      "args": [".vscode/serve.mjs", "${workspaceFolder}"],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "isBackground": true,
+      "presentation": {
+        "reveal": "silent",
+        "panel": "dedicated",
+        "close": true
+      },
+      "problemMatcher": {
+        "owner": "static-server",
+        "pattern": {
+          "regexp": "^$"
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "^\\[serve\\] 根目录",
+          "endsPattern": "SERVER_READY"
+        }
+      }
+    },
+    {
+      "label": "重新构建 Tailwind CSS",
+      "detail": "改动 index.html 里的类名后执行：重新编译 Tailwind 并把产物内联回 index.html。",
+      "type": "shell",
+      "command": "npm.cmd",
+      "args": ["run", "build:css"],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "停止本地服务器 (localhost:5500)",
+      "detail": "释放 5500 端口（供紧急情况使用）。",
+      "type": "shell",
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-Command",
+        "Get-NetTCPConnection -LocalPort 5500 -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique | ForEach-Object { Stop-Process -Id $_ -Force }"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    }
+  ]
+}

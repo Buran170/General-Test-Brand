@@ -1,0 +1,40 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Chrome: 运行并调试 index.html",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://127.0.0.1:5500/index.html",
+      "webRoot": "${workspaceFolder}",
+      "preLaunchTask": "启动本地服务器 (localhost:5500)",
+      "sourceMaps": false,
+      "smartStep": true
+    },
+    {
+      "name": "Edge: 运行并调试 index.html",
+      "type": "msedge",
+      "request": "launch",
+      "url": "http://127.0.0.1:5500/index.html",
+      "webRoot": "${workspaceFolder}",
+      "preLaunchTask": "启动本地服务器 (localhost:5500)",
+      "sourceMaps": false,
+      "smartStep": true
+    },
+    {
+      "name": "Chrome: 附加到已打开的 localhost:5500",
+      "type": "chrome",
+      "request": "attach",
+      "port": 9222,
+      "url": "http://127.0.0.1:5500/index.html",
+      "webRoot": "${workspaceFolder}"
+    },
+    {
+      "name": "Chrome: 直接打开 (file://)",
+      "type": "chrome",
+      "request": "launch",
+      "file": "${workspaceFolder}/index.html",
+      "webRoot": "${workspaceFolder}"
+    }
+  ]
+}
