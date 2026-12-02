@@ -1,0 +1,4 @@
+secondary-outputs: dyno.bin
+dyno.bin: $(EXECUTABLES)
+	arm-none-eabi-objcopy -O binary "$<" "$@"
+

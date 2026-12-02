@@ -1,0 +1,32 @@
+# ---------- ESP-IDF 编译产物 ----------
+build/
+managed_components/
+sdkconfig.old
+*.bin
+*.elf
+*.map
+
+# ---------- STM32CubeIDE 编译产物 ----------
+Debug/
+Release/
+*.o
+*.d
+*.su
+*.lst
+*.circular
+
+# ---------- 编辑器 / 系统 ----------
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---------- 调试抓包（别提交日志垃圾） ----------
+*_test.txt
+*_capture.txt
+build_out.txt
+wifi_loop*.txt
+s3_*.txt
+cmd_recv.txt
+*.bak
