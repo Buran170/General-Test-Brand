@@ -1,0 +1,3 @@
+# newlib-nano 默认不链接浮点格式化，遥测与设置菜单都需要 %f。
+LIBS += -u _printf_float
+

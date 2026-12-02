@@ -1,0 +1,212 @@
+/* STM32F407ZG 的启动入口与中断向量。复位时由内核装载 MSP。 */
+#include <stdint.h>
+extern uint32_t _estack, _sidata, _sdata, _edata, _sbss, _ebss;
+extern void SystemInit(void);
+extern void __libc_init_array(void);
+extern int main(void);
+
+void Default_Handler(void) { for (;;) {} }
+void Reset_Handler(void)
+{
+    SystemInit();
+    const uint32_t *src = &_sidata;
+    for (volatile uint32_t *dst = &_sdata; dst < &_edata; ++dst)
+        *dst = *src++;
+    for (volatile uint32_t *dst = &_sbss; dst < &_ebss; ++dst)
+        *dst = 0;
+    __libc_init_array();
+    (void)main();
+    Default_Handler();
+}
+#define WEAK_IRQ(name) void name(void) __attribute__((weak,alias("Default_Handler")))
+WEAK_IRQ(NMI_Handler);
+WEAK_IRQ(HardFault_Handler);
+WEAK_IRQ(MemManage_Handler);
+WEAK_IRQ(BusFault_Handler);
+WEAK_IRQ(UsageFault_Handler);
+WEAK_IRQ(SVC_Handler);
+WEAK_IRQ(DebugMon_Handler);
+WEAK_IRQ(PendSV_Handler);
+WEAK_IRQ(SysTick_Handler);
+WEAK_IRQ(WWDG_IRQHandler);
+WEAK_IRQ(PVD_IRQHandler);
+WEAK_IRQ(TAMP_STAMP_IRQHandler);
+WEAK_IRQ(RTC_WKUP_IRQHandler);
+WEAK_IRQ(FLASH_IRQHandler);
+WEAK_IRQ(RCC_IRQHandler);
+WEAK_IRQ(EXTI0_IRQHandler);
+WEAK_IRQ(EXTI1_IRQHandler);
+WEAK_IRQ(EXTI2_IRQHandler);
+WEAK_IRQ(EXTI3_IRQHandler);
+WEAK_IRQ(EXTI4_IRQHandler);
+WEAK_IRQ(DMA1_Stream0_IRQHandler);
+WEAK_IRQ(DMA1_Stream1_IRQHandler);
+WEAK_IRQ(DMA1_Stream2_IRQHandler);
+WEAK_IRQ(DMA1_Stream3_IRQHandler);
+WEAK_IRQ(DMA1_Stream4_IRQHandler);
+WEAK_IRQ(DMA1_Stream5_IRQHandler);
+WEAK_IRQ(DMA1_Stream6_IRQHandler);
+WEAK_IRQ(ADC_IRQHandler);
+WEAK_IRQ(CAN1_TX_IRQHandler);
+WEAK_IRQ(CAN1_RX0_IRQHandler);
+WEAK_IRQ(CAN1_RX1_IRQHandler);
+WEAK_IRQ(CAN1_SCE_IRQHandler);
+WEAK_IRQ(EXTI9_5_IRQHandler);
+WEAK_IRQ(TIM1_BRK_TIM9_IRQHandler);
+WEAK_IRQ(TIM1_UP_TIM10_IRQHandler);
+WEAK_IRQ(TIM1_TRG_COM_TIM11_IRQHandler);
+WEAK_IRQ(TIM1_CC_IRQHandler);
+WEAK_IRQ(TIM2_IRQHandler);
+WEAK_IRQ(TIM3_IRQHandler);
+WEAK_IRQ(TIM4_IRQHandler);
+WEAK_IRQ(I2C1_EV_IRQHandler);
+WEAK_IRQ(I2C1_ER_IRQHandler);
+WEAK_IRQ(I2C2_EV_IRQHandler);
+WEAK_IRQ(I2C2_ER_IRQHandler);
+WEAK_IRQ(SPI1_IRQHandler);
+WEAK_IRQ(SPI2_IRQHandler);
+WEAK_IRQ(USART1_IRQHandler);
+WEAK_IRQ(USART2_IRQHandler);
+WEAK_IRQ(USART3_IRQHandler);
+WEAK_IRQ(EXTI15_10_IRQHandler);
+WEAK_IRQ(RTC_Alarm_IRQHandler);
+WEAK_IRQ(OTG_FS_WKUP_IRQHandler);
+WEAK_IRQ(TIM8_BRK_TIM12_IRQHandler);
+WEAK_IRQ(TIM8_UP_TIM13_IRQHandler);
+WEAK_IRQ(TIM8_TRG_COM_TIM14_IRQHandler);
+WEAK_IRQ(TIM8_CC_IRQHandler);
+WEAK_IRQ(DMA1_Stream7_IRQHandler);
+WEAK_IRQ(FSMC_IRQHandler);
+WEAK_IRQ(SDIO_IRQHandler);
+WEAK_IRQ(TIM5_IRQHandler);
+WEAK_IRQ(SPI3_IRQHandler);
+WEAK_IRQ(UART4_IRQHandler);
+WEAK_IRQ(UART5_IRQHandler);
+WEAK_IRQ(TIM6_DAC_IRQHandler);
+WEAK_IRQ(TIM7_IRQHandler);
+WEAK_IRQ(DMA2_Stream0_IRQHandler);
+WEAK_IRQ(DMA2_Stream1_IRQHandler);
+WEAK_IRQ(DMA2_Stream2_IRQHandler);
+WEAK_IRQ(DMA2_Stream3_IRQHandler);
+WEAK_IRQ(DMA2_Stream4_IRQHandler);
+WEAK_IRQ(ETH_IRQHandler);
+WEAK_IRQ(ETH_WKUP_IRQHandler);
+WEAK_IRQ(CAN2_TX_IRQHandler);
+WEAK_IRQ(CAN2_RX0_IRQHandler);
+WEAK_IRQ(CAN2_RX1_IRQHandler);
+WEAK_IRQ(CAN2_SCE_IRQHandler);
+WEAK_IRQ(OTG_FS_IRQHandler);
+WEAK_IRQ(DMA2_Stream5_IRQHandler);
+WEAK_IRQ(DMA2_Stream6_IRQHandler);
+WEAK_IRQ(DMA2_Stream7_IRQHandler);
+WEAK_IRQ(USART6_IRQHandler);
+WEAK_IRQ(I2C3_EV_IRQHandler);
+WEAK_IRQ(I2C3_ER_IRQHandler);
+WEAK_IRQ(OTG_HS_EP1_OUT_IRQHandler);
+WEAK_IRQ(OTG_HS_EP1_IN_IRQHandler);
+WEAK_IRQ(OTG_HS_WKUP_IRQHandler);
+WEAK_IRQ(OTG_HS_IRQHandler);
+WEAK_IRQ(DCMI_IRQHandler);
+WEAK_IRQ(HASH_RNG_IRQHandler);
+WEAK_IRQ(FPU_IRQHandler);
+__attribute__((used,section(".isr_vector")))
+const uintptr_t g_pfnVectors[] = {
+    (uintptr_t)&_estack,
+    (uintptr_t)Reset_Handler,
+    (uintptr_t)NMI_Handler,
+    (uintptr_t)HardFault_Handler,
+    (uintptr_t)MemManage_Handler,
+    (uintptr_t)BusFault_Handler,
+    (uintptr_t)UsageFault_Handler,
+    0,
+    0,
+    0,
+    0,
+    (uintptr_t)SVC_Handler,
+    (uintptr_t)DebugMon_Handler,
+    0,
+    (uintptr_t)PendSV_Handler,
+    (uintptr_t)SysTick_Handler,
+    (uintptr_t)WWDG_IRQHandler,
+    (uintptr_t)PVD_IRQHandler,
+    (uintptr_t)TAMP_STAMP_IRQHandler,
+    (uintptr_t)RTC_WKUP_IRQHandler,
+    (uintptr_t)FLASH_IRQHandler,
+    (uintptr_t)RCC_IRQHandler,
+    (uintptr_t)EXTI0_IRQHandler,
+    (uintptr_t)EXTI1_IRQHandler,
+    (uintptr_t)EXTI2_IRQHandler,
+    (uintptr_t)EXTI3_IRQHandler,
+    (uintptr_t)EXTI4_IRQHandler,
+    (uintptr_t)DMA1_Stream0_IRQHandler,
+    (uintptr_t)DMA1_Stream1_IRQHandler,
+    (uintptr_t)DMA1_Stream2_IRQHandler,
+    (uintptr_t)DMA1_Stream3_IRQHandler,
+    (uintptr_t)DMA1_Stream4_IRQHandler,
+    (uintptr_t)DMA1_Stream5_IRQHandler,
+    (uintptr_t)DMA1_Stream6_IRQHandler,
+    (uintptr_t)ADC_IRQHandler,
+    (uintptr_t)CAN1_TX_IRQHandler,
+    (uintptr_t)CAN1_RX0_IRQHandler,
+    (uintptr_t)CAN1_RX1_IRQHandler,
+    (uintptr_t)CAN1_SCE_IRQHandler,
+    (uintptr_t)EXTI9_5_IRQHandler,
+    (uintptr_t)TIM1_BRK_TIM9_IRQHandler,
+    (uintptr_t)TIM1_UP_TIM10_IRQHandler,
+    (uintptr_t)TIM1_TRG_COM_TIM11_IRQHandler,
+    (uintptr_t)TIM1_CC_IRQHandler,
+    (uintptr_t)TIM2_IRQHandler,
+    (uintptr_t)TIM3_IRQHandler,
+    (uintptr_t)TIM4_IRQHandler,
+    (uintptr_t)I2C1_EV_IRQHandler,
+    (uintptr_t)I2C1_ER_IRQHandler,
+    (uintptr_t)I2C2_EV_IRQHandler,
+    (uintptr_t)I2C2_ER_IRQHandler,
+    (uintptr_t)SPI1_IRQHandler,
+    (uintptr_t)SPI2_IRQHandler,
+    (uintptr_t)USART1_IRQHandler,
+    (uintptr_t)USART2_IRQHandler,
+    (uintptr_t)USART3_IRQHandler,
+    (uintptr_t)EXTI15_10_IRQHandler,
+    (uintptr_t)RTC_Alarm_IRQHandler,
+    (uintptr_t)OTG_FS_WKUP_IRQHandler,
+    (uintptr_t)TIM8_BRK_TIM12_IRQHandler,
+    (uintptr_t)TIM8_UP_TIM13_IRQHandler,
+    (uintptr_t)TIM8_TRG_COM_TIM14_IRQHandler,
+    (uintptr_t)TIM8_CC_IRQHandler,
+    (uintptr_t)DMA1_Stream7_IRQHandler,
+    (uintptr_t)FSMC_IRQHandler,
+    (uintptr_t)SDIO_IRQHandler,
+    (uintptr_t)TIM5_IRQHandler,
+    (uintptr_t)SPI3_IRQHandler,
+    (uintptr_t)UART4_IRQHandler,
+    (uintptr_t)UART5_IRQHandler,
+    (uintptr_t)TIM6_DAC_IRQHandler,
+    (uintptr_t)TIM7_IRQHandler,
+    (uintptr_t)DMA2_Stream0_IRQHandler,
+    (uintptr_t)DMA2_Stream1_IRQHandler,
+    (uintptr_t)DMA2_Stream2_IRQHandler,
+    (uintptr_t)DMA2_Stream3_IRQHandler,
+    (uintptr_t)DMA2_Stream4_IRQHandler,
+    (uintptr_t)ETH_IRQHandler,
+    (uintptr_t)ETH_WKUP_IRQHandler,
+    (uintptr_t)CAN2_TX_IRQHandler,
+    (uintptr_t)CAN2_RX0_IRQHandler,
+    (uintptr_t)CAN2_RX1_IRQHandler,
+    (uintptr_t)CAN2_SCE_IRQHandler,
+    (uintptr_t)OTG_FS_IRQHandler,
+    (uintptr_t)DMA2_Stream5_IRQHandler,
+    (uintptr_t)DMA2_Stream6_IRQHandler,
+    (uintptr_t)DMA2_Stream7_IRQHandler,
+    (uintptr_t)USART6_IRQHandler,
+    (uintptr_t)I2C3_EV_IRQHandler,
+    (uintptr_t)I2C3_ER_IRQHandler,
+    (uintptr_t)OTG_HS_EP1_OUT_IRQHandler,
+    (uintptr_t)OTG_HS_EP1_IN_IRQHandler,
+    (uintptr_t)OTG_HS_WKUP_IRQHandler,
+    (uintptr_t)OTG_HS_IRQHandler,
+    (uintptr_t)DCMI_IRQHandler,
+    0,
+    (uintptr_t)HASH_RNG_IRQHandler,
+    (uintptr_t)FPU_IRQHandler,
+};

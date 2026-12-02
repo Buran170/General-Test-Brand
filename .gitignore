@@ -3,3 +3,27 @@ node_modules/
 
 # 构建产物副本（真实产物已内联进 index.html）
 build/
+
+# ---------- 设备端固件：编译产物 ----------
+# ESP-IDF：managed_components 由 dependencies.lock 驱动自动拉取
+firmware/esp32-p4-thrust/managed_components/
+firmware/esp32-p4-thrust/sdkconfig.old
+firmware/esp32-p4-thrust/**/*.bin
+firmware/esp32-p4-thrust/**/*.elf
+firmware/esp32-p4-thrust/**/*.map
+
+# STM32CubeIDE
+firmware/stm32-pocket-dyno/Debug/
+firmware/stm32-pocket-dyno/Release/
+
+# 通用目标文件
+*.o
+*.d
+*.su
+*.lst
+
+# ---------- 调试抓包日志 ----------
+firmware/esp32-p4-thrust/*_test.txt
+firmware/esp32-p4-thrust/*_capture.txt
+firmware/esp32-p4-thrust/build_out.txt
+firmware/esp32-p4-thrust/*.bak
