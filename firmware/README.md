@@ -55,7 +55,8 @@ idf.py -p <PORT> flash
   支持重命名和删除
 - **无线链路**：SSID 前缀 `YUTP` 作为开关，连上走 UDP，否则回退有线串口
 
-细节见 [`esp32-p4-thrust/README.md`](esp32-p4-thrust/README.md)。
+**技术特点与使用说明见 [`esp32-p4-thrust/README.md`](esp32-p4-thrust/README.md)**
+（含开机流程、按钮说明、保存/取数三种方式、分析页操作、常见问题）。
 
 ### 串口桥（`esp32-p4-thrust/sender-esp32/`）
 
@@ -113,7 +114,9 @@ Time= 0.001 Thrust= 0.000 Throttle= 0.0 Power= 0.24 Voltage= 16.39 Current= 0.01
 **USB 与 USART1 是等价的两条通路**：`Dyno_Print()` 同时写两边，
 `Dyno_GetChar()` 从两边合收，字节顺序各自保持。所以插 USB 或接串口都能用。
 
-细节见 [`stm32-pocket-dyno/固件还原说明.md`](stm32-pocket-dyno/固件还原说明.md)。
+**技术特点与使用说明见 [`stm32-pocket-dyno/README.md`](stm32-pocket-dyno/README.md)**
+（含硬件接口、采样链路、设置菜单操作、典型测试流程、常见问题）。
+工程还原细节见 [`stm32-pocket-dyno/固件还原说明.md`](stm32-pocket-dyno/固件还原说明.md)。
 
 ---
 
