@@ -946,11 +946,12 @@ void ui_thrust_create(lv_obj_t *parent)
      * 油门竖滑杆：照上位机 HTML 油门模块的协议，T=xx.x\n @20Hz。
      * 放最右侧一条 56px 宽的竖条——横着放底部会挤爆（之前就溢出过）。
      */
-    make_label(thr, "Thr", &lv_font_montserrat_14, COL_DIM, 8, 8);
+    make_label(thr, "Thr", &lv_font_montserrat_14, COL_DIM, 8, 74);
 
     s_thr_slider = lv_slider_create(thr);
-    lv_obj_set_pos(s_thr_slider, 14, 30);
-    lv_obj_set_size(s_thr_slider, 36, 268);   /* 宽 < 高 -> LVGL 自动按竖直方向排 */
+    /* 底端固定在 298（下方还有数值和 ON/OFF），只把上端往下收，便于触到 100% */
+    lv_obj_set_pos(s_thr_slider, 14, 96);
+    lv_obj_set_size(s_thr_slider, 36, 202);   /* 宽 < 高 -> LVGL 自动按竖直方向排 */
     lv_slider_set_range(s_thr_slider, 0, 100);
     lv_slider_set_value(s_thr_slider, 0, LV_ANIM_OFF);
     lv_obj_set_style_bg_color(s_thr_slider, COL_PANEL, LV_PART_MAIN);
