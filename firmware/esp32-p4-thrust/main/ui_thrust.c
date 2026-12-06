@@ -36,7 +36,7 @@ static const char *TAG = "ui_thrust";
 #define CH_X 16
 #define CH_Y 60
 #define CH_W 580
-#define CH_H 294
+#define CH_H 252
 
 #define COL_BG     lv_color_hex(0x0E1216)
 #define COL_PANEL  lv_color_hex(0x1A2028)
@@ -464,6 +464,100 @@ static void ui_tick_cb(lv_timer_t *t)
     update_run_btn();
 }
 
+/* ---------------- 油门（上位机 HTML 的 T= 协议） ---------------- */
+
+/*
+ * HTML 油门模块的做法（index.html / CTRL_HZ）：
+ *   - 指令格式 `T=<值一位小数>\n`
+ *   - 20 Hz 连续发（不是只在变化时发）
+ *   - 停止时发 T=0，再隔 60 ms 补一发
+ *
+ * 这里照抄同一套，好让 P4 能替代 PC 做油门控制。
+ * 注意：**发之前要确认对端固件认识 T=**，否则单字符解析器会把
+ * "T=45.0" 里的 '4' 当成"进设置菜单"、'5' 当成"选第 5 项"，
+ * '0'+回车就成了"把标定值改成 0"。
+ */
+#define THR_HZ          20
+#define THR_PERIOD_MS   (1000 / THR_HZ)
+
+static lv_obj_t   *s_thr_slider;
+static lv_obj_t   *s_thr_val;
+static lv_obj_t   *s_thr_btn;
+static lv_timer_t *s_thr_timer;
+static bool        s_thr_on;
+static float       s_thr_pct;
+
+static void thr_send(float v)
+{
+    char buf[20];
+    snprintf(buf, sizeof(buf), "T=%.1f\n", (double)v);
+    thrust_meter_send_raw(buf);
+}
+
+static void thr_timer_cb(lv_timer_t *t)
+{
+    (void)t;
+    thr_send(s_thr_pct);
+}
+
+/* 和 HTML 的 finishStop 一致：归零后 60 ms 再补一发 */
+static void thr_zero_retry_cb(lv_timer_t *t)
+{
+    lv_timer_del(t);
+    thr_send(0.0f);
+}
+
+static void thr_update_btn(void)
+{
+    if (!s_thr_btn) return;
+
+    lv_obj_t *l = lv_obj_get_child(s_thr_btn, 0);
+    if (l) lv_label_set_text(l, s_thr_on ? "THR ON" : "THR OFF");
+
+    lv_obj_set_style_bg_color(s_thr_btn, s_thr_on ? COL_WARN : COL_PANEL, 0);
+}
+
+static void thr_engage(bool on)
+{
+    if (on == s_thr_on) return;
+    s_thr_on = on;
+
+    if (on) {
+        thr_send(s_thr_pct);
+        if (!s_thr_timer) s_thr_timer = lv_timer_create(thr_timer_cb, THR_PERIOD_MS, NULL);
+        ESP_LOGI(TAG, "throttle ON  -> T=%.1f @%dHz", (double)s_thr_pct, THR_HZ);
+    } else {
+        if (s_thr_timer) { lv_timer_del(s_thr_timer); s_thr_timer = NULL; }
+        thr_send(0.0f);
+        lv_timer_create(thr_zero_retry_cb, 60, NULL);
+        ESP_LOGI(TAG, "throttle OFF -> T=0");
+    }
+
+    thr_update_btn();
+}
+
+static void thr_slider_cb(lv_event_t *e)
+{
+    lv_obj_t *sl = lv_event_get_target(e);
+    int v = (int)lv_slider_get_value(sl);
+    s_thr_pct = (float)v;
+
+    if (s_thr_val) {
+        char buf[16];
+        snprintf(buf, sizeof(buf), "%d %%", v);
+        lv_label_set_text(s_thr_val, buf);
+    }
+
+    /* 拖动时立刻发一发，不用等下一个 50 ms 节拍 */
+    if (s_thr_on) thr_send(s_thr_pct);
+}
+
+static void thr_btn_cb(lv_event_t *e)
+{
+    (void)e;
+    thr_engage(!s_thr_on);
+}
+
 /* ---------------- START / STOP ---------------- */
 
 static void run_btn_cb(lv_event_t *e)
@@ -476,6 +570,8 @@ static void run_btn_cb(lv_event_t *e)
         recorder_start();
     } else {
         recorder_stop();
+        /* STOP 时把油门也收掉：停止测试就别再持续发 T= 了 */
+        thr_engage(false);
         /*
          * 开了自动保存就在 STOP 时直接落盘（设置页里的开关）。
          * 注意不要静默：录到 0 字节时必须说出来，否则用户会以为存了。
@@ -711,6 +807,8 @@ static void set_btn_cb(lv_event_t *e)
 static void settings_btn_cb(lv_event_t *e)
 {
     (void)e;
+    /* 离开主界面前把油门收掉，免得在设置页里还持续发 T= */
+    thr_engage(false);
     ui_settings_open(lv_screen_active());
 }
 
@@ -744,9 +842,9 @@ void ui_thrust_create(lv_obj_t *parent)
     lv_obj_set_style_text_color(parent, COL_TEXT, 0);
 
     /* 三块容器：曲线（左）、数字（右）、控件（下），入场时各从不同方向滑进来 */
-    lv_obj_t *left   = mk_group(parent, 0,   0,   SCR_W, 370);
-    lv_obj_t *right  = mk_group(parent, 596, 0,   204,   370);
-    lv_obj_t *bottom = mk_group(parent, 0,   370, SCR_W, 110);
+    lv_obj_t *left   = mk_group(parent, 0,   0,   SCR_W, 340);
+    lv_obj_t *right  = mk_group(parent, 596, 0,   204,   344);
+    lv_obj_t *bottom = mk_group(parent, 0,   340, SCR_W, 140);
 
     /* 标题 + 数据状态 */
     make_label(left, "THRUST CURVE", &lv_font_montserrat_24, COL_TEXT, 16, 12);
@@ -800,7 +898,7 @@ void ui_thrust_create(lv_obj_t *parent)
     /* 曲线选择：最多同时两条，选第三条会把最早的取消（放进 bottom 组） */
     for (int i = 0; i < CH_NUM; i++) {
         lv_obj_t *b = lv_button_create(bottom);
-        lv_obj_set_pos(b, CH_X + i * 154, 10);
+        lv_obj_set_pos(b, CH_X + i * 154, 6);
         lv_obj_set_size(b, 146, 34);
         lv_obj_set_style_bg_color(b, COL_PANEL, 0);
         lv_obj_set_style_radius(b, 8, 0);
@@ -842,14 +940,33 @@ void ui_thrust_create(lv_obj_t *parent)
     make_label(right, "Current", &lv_font_montserrat_16, COL_DIM, px, py);
     s_val_current = make_label(right, "0.00 A", &lv_font_montserrat_20, COL_TEXT, px, py + 20);
 
-    /* 底部按钮（y 相对 bottom 容器，430-370 = 60）：7 个，START + 6 个功能键 */
-    s_run_btn = make_button(bottom, 16,  60, 150, 42, "START",   COL_OK,     run_btn_cb, NULL);
-    make_button(bottom, 174, 60,  96, 42, "Save",    COL_ACCENT, save_btn_cb, NULL);
-    make_button(bottom, 278, 60,  96, 42, "Reset",   COL_PANEL,  reset_btn_cb, NULL);
-    make_button(bottom, 382, 60,  96, 42, "Tare",    COL_PANEL,  tare_btn_cb, NULL);
-    make_button(bottom, 486, 60,  96, 42, "Set",     COL_PANEL,  set_btn_cb, NULL);
-    make_button(bottom, 590, 60,  96, 42, "Clear",   COL_PANEL,  clear_btn_cb, NULL);
-    make_button(bottom, 694, 60,  90, 42, "Setting", COL_PANEL,  settings_btn_cb, NULL);
+    /* 油门滑块：照上位机 HTML 油门模块的协议，T=xx.x\n @20Hz */
+    make_label(bottom, "Throttle", &lv_font_montserrat_16, COL_DIM, 16, 52);
+
+    s_thr_slider = lv_slider_create(bottom);
+    lv_obj_set_pos(s_thr_slider, 110, 44);
+    lv_obj_set_size(s_thr_slider, 396, 32);
+    lv_slider_set_range(s_thr_slider, 0, 100);
+    lv_slider_set_value(s_thr_slider, 0, LV_ANIM_OFF);
+    lv_obj_set_style_bg_color(s_thr_slider, COL_PANEL, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(s_thr_slider, COL_ACCENT, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(s_thr_slider, lv_color_white(), LV_PART_KNOB);
+    lv_obj_add_event_cb(s_thr_slider, thr_slider_cb, LV_EVENT_VALUE_CHANGED, NULL);
+
+    s_thr_val = make_label(bottom, "0 %", &lv_font_montserrat_20, COL_TEXT, 520, 48);
+
+    s_thr_btn = make_button(bottom, 600, 44, 108, 34, "THR OFF", COL_PANEL, thr_btn_cb, NULL);
+
+    make_label(bottom, "T= @20Hz", &lv_font_montserrat_14, COL_DIM, 718, 54);
+
+    /* 底部按钮（y 相对 bottom 容器）：7 个，START + 6 个功能键 */
+    s_run_btn = make_button(bottom, 16,  86, 150, 44, "START",   COL_OK,     run_btn_cb, NULL);
+    make_button(bottom, 174, 86,  96, 44, "Save",    COL_ACCENT, save_btn_cb, NULL);
+    make_button(bottom, 278, 86,  96, 44, "Reset",   COL_PANEL,  reset_btn_cb, NULL);
+    make_button(bottom, 382, 86,  96, 44, "Tare",    COL_PANEL,  tare_btn_cb, NULL);
+    make_button(bottom, 486, 86,  96, 44, "Set",     COL_PANEL,  set_btn_cb, NULL);
+    make_button(bottom, 590, 86,  96, 44, "Clear",   COL_PANEL,  clear_btn_cb, NULL);
+    make_button(bottom, 694, 86,  90, 44, "Setting", COL_PANEL,  settings_btn_cb, NULL);
 
     lv_timer_create(ui_tick_cb, 20, NULL);
 

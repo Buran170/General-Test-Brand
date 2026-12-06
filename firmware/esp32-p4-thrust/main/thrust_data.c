@@ -321,6 +321,33 @@ esp_err_t thrust_meter_cmd(char cmd)
 }
 
 /*
+ * 原样发送，**不追加任何终止符**。
+ *
+ * 上位机 HTML 的油门模块发的是 `T=45.0\n`（LF 结尾、20 Hz），
+ * 和单字符命令的 `\r` 习惯不同，所以单独开一个口子。
+ */
+esp_err_t thrust_meter_send_raw(const char *text)
+{
+    if (!text) return ESP_ERR_INVALID_ARG;
+
+    size_t len = strlen(text);
+
+    if (net_link_available()) {
+        if (net_link_send(text) == (int)len) {
+            ESP_LOGD(TAG, "raw via wifi: %u B", (unsigned)len);
+            return ESP_OK;
+        }
+        ESP_LOGW(TAG, "wifi raw send failed, falling back to uart");
+    }
+
+    if (!s_meter_ready) return ESP_ERR_INVALID_STATE;
+
+    uart_write_bytes(METER_UART, text, len);
+    ESP_LOGD(TAG, "raw sent: %u B", (unsigned)len);   /* 20 Hz 别用 LOGI，会刷屏 */
+    return ESP_OK;
+}
+
+/*
  * 串口回环自测：不接推力计也能验证「发 → 收 → 解析」整条链路。
  * 开 UART 内部回环，自己发一行标准数据，看解析器有没有收到。
  * 自测完立刻关回环，不影响后续真实接线。

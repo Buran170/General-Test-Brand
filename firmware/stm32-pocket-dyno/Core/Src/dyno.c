@@ -9,10 +9,11 @@ static bool ina_online, adc_online, running, timer_started;
 static uint32_t start_ms;
 static float baseline_mv;
 static ElectricalSample electrical;
-static enum { COMMAND, INDEX, VALUE } menu;
+static enum { COMMAND, INDEX, VALUE, TCMD } menu;
 static char line[32];
 static unsigned used, selected;
-static const char ready_text[]="System Ready. CMD: '1'=Start, '0'=Stop, '2'=Reset, '3'=Tare, '4'=Settings\r\n";
+static float throttle_cmd;   /* 收到的 T= 值（0~100），本板无油门输出，仅记录 */
+static const char ready_text[]="System Ready. CMD: '1'=Start, '0'=Stop, '2'=Reset, '3'=Tare, '4'=Settings, 'T='=Throttle\r\n";
 
 static void set_running(bool on)
 {
@@ -35,6 +36,7 @@ static void show_menu(void)
     Dyno_Print("4. INA228 Max Current: %.1f A\r\n", max_current);
     Dyno_Print("5. INA228 R_Shunt: %.6f Ohm\r\n", shunt_ohm);
     Dyno_Print("-------------------------\r\nType index (1-5) to edit, or 's' to exit.\r\n");
+    Dyno_Print("Last T cmd: %.1f %%\r\n", throttle_cmd);
     used=0;
     menu=INDEX;
 }
@@ -66,6 +68,16 @@ static void save_value(void)
 static void command(int ch)
 {
     if (menu == COMMAND) {
+        /*
+         * 上位机油门模块发的是 `T=45.0\n`（20 Hz 连发）。
+         * 必须在这里吞掉，否则 'T' 后面的 '4' 会被当成"进设置菜单"、
+         * '5' 当成"选第 5 项"、'0'+回车就把标定值改成 0 —— 会毁标定。
+         */
+        if (ch == 'T' || ch == 't') {
+            used = 0;
+            menu = TCMD;
+            return;
+        }
         switch (ch) {
         case '0': set_running(false); break;
         case '1': set_running(true); break;
@@ -82,6 +94,27 @@ static void command(int ch)
             show_menu();
             break;
         }
+    } else if (menu == TCMD) {
+        /* 收到 T= 之后一路吃到换行；20 Hz 连发，所以这里**不能打印任何东西** */
+        if (ch == '\r' || ch == '\n') {
+            line[used] = '\0';
+            if (used) {
+                float v = (float)atof(line);
+                if (v < 0.0f) v = 0.0f;
+                if (v > 100.0f) v = 100.0f;
+                throttle_cmd = v;
+            }
+            used = 0;
+            menu = COMMAND;
+            return;
+        }
+        if ((ch >= '0' && ch <= '9') || ch == '.' || ch == '-' || ch == '+') {
+            if (used < sizeof line - 1) line[used++] = (char)ch;   /* 不回声 */
+            return;
+        }
+        /* 非法字符：丢整条，退回命令态 */
+        used = 0;
+        menu = COMMAND;
     } else if (menu == INDEX) {
         if (ch=='s' || ch=='S') {
             menu=COMMAND;

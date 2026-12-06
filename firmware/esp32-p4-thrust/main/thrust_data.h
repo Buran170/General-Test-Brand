@@ -42,6 +42,13 @@ bool thrust_demo_get(void);
 
 esp_err_t thrust_meter_cmd(char cmd);
 esp_err_t thrust_meter_send(const char *text);
+
+/**
+ * @brief 原样发字节，不追加 \r
+ *
+ * 用于上位机协议里的 `T=45.0\n` 这类自带终止符的指令（20 Hz）。
+ */
+esp_err_t thrust_meter_send_raw(const char *text);
 bool      thrust_meter_ready(void);
 
 void thrust_data_pause(bool paused);
