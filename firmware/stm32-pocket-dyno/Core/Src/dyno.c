@@ -1,4 +1,5 @@
 #include "dyno.h"
+#include "esc_pwm.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -103,6 +104,7 @@ static void command(int ch)
                 if (v < 0.0f) v = 0.0f;
                 if (v > 100.0f) v = 100.0f;
                 throttle_cmd = v;
+                ESC_SetThrottle(v);   /* 交给 esc_pwm 做斜率限制 + 输出 */
             }
             used = 0;
             menu = COMMAND;
@@ -165,6 +167,13 @@ static void sample(void)
 void Dyno_Run(void)
 {
     HAL_GPIO_TogglePin(GPIOB, GPIO_PIN_2);
+
+    /*
+     * 最先启动电调 PWM：上电即持续输出 1000 us（0%），
+     * 电调解锁靠的就是开机这段时间的 0%，所以别拖到后面再初始化。
+     */
+    ESC_Init();
+
     Dyno_Print("\r\n==== Pocket Dyno System V2.1 (Configurable) ====\r\n");
     HAL_Delay(500);
     ina_online=INA228_Init(shunt_ohm,max_current);
@@ -188,6 +197,13 @@ void Dyno_Run(void)
     for (;;) {
         int ch;
         while ((ch=Dyno_GetChar())>=0) command(ch);
+
+        /*
+         * 电调斜坡 + 超时看门狗必须在下面那个 continue 之前跑，
+         * 否则一进设置菜单就停止更新——油门会卡在最后的值上。
+         */
+        ESC_Update();
+
         if (menu!=COMMAND) continue;
         /* 按键电平稳定 20 ms 后确认状态，长按期间继续处理 USB 和采样。 */
         bool key_now = HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_0) == GPIO_PIN_SET;
