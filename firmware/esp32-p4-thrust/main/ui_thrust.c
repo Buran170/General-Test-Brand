@@ -35,8 +35,8 @@ static const char *TAG = "ui_thrust";
 /* 曲线区几何 */
 #define CH_X 16
 #define CH_Y 60
-#define CH_W 580
-#define CH_H 252
+#define CH_W 540
+#define CH_H 284
 
 #define COL_BG     lv_color_hex(0x0E1216)
 #define COL_PANEL  lv_color_hex(0x1A2028)
@@ -511,8 +511,9 @@ static void thr_update_btn(void)
 {
     if (!s_thr_btn) return;
 
+    /* 竖条只有 52px 宽，标签用短词 */
     lv_obj_t *l = lv_obj_get_child(s_thr_btn, 0);
-    if (l) lv_label_set_text(l, s_thr_on ? "THR ON" : "THR OFF");
+    if (l) lv_label_set_text(l, s_thr_on ? "ON" : "OFF");
 
     lv_obj_set_style_bg_color(s_thr_btn, s_thr_on ? COL_WARN : COL_PANEL, 0);
 }
@@ -842,9 +843,10 @@ void ui_thrust_create(lv_obj_t *parent)
     lv_obj_set_style_text_color(parent, COL_TEXT, 0);
 
     /* 三块容器：曲线（左）、数字（右）、控件（下），入场时各从不同方向滑进来 */
-    lv_obj_t *left   = mk_group(parent, 0,   0,   SCR_W, 340);
-    lv_obj_t *right  = mk_group(parent, 596, 0,   204,   344);
-    lv_obj_t *bottom = mk_group(parent, 0,   340, SCR_W, 140);
+    lv_obj_t *left   = mk_group(parent, 0,   0,   SCR_W, 370);
+    lv_obj_t *right  = mk_group(parent, 596, 0,   148,   370);
+    lv_obj_t *thr    = mk_group(parent, 744, 0,    56,   370);
+    lv_obj_t *bottom = mk_group(parent, 0,   370, SCR_W, 110);
 
     /* 标题 + 数据状态 */
     make_label(left, "THRUST CURVE", &lv_font_montserrat_24, COL_TEXT, 16, 12);
@@ -940,12 +942,15 @@ void ui_thrust_create(lv_obj_t *parent)
     make_label(right, "Current", &lv_font_montserrat_16, COL_DIM, px, py);
     s_val_current = make_label(right, "0.00 A", &lv_font_montserrat_20, COL_TEXT, px, py + 20);
 
-    /* 油门滑块：照上位机 HTML 油门模块的协议，T=xx.x\n @20Hz */
-    make_label(bottom, "Throttle", &lv_font_montserrat_16, COL_DIM, 16, 52);
+    /*
+     * 油门竖滑杆：照上位机 HTML 油门模块的协议，T=xx.x\n @20Hz。
+     * 放最右侧一条 56px 宽的竖条——横着放底部会挤爆（之前就溢出过）。
+     */
+    make_label(thr, "Thr", &lv_font_montserrat_14, COL_DIM, 4, 4);
 
-    s_thr_slider = lv_slider_create(bottom);
-    lv_obj_set_pos(s_thr_slider, 110, 44);
-    lv_obj_set_size(s_thr_slider, 396, 32);
+    s_thr_slider = lv_slider_create(thr);
+    lv_obj_set_pos(s_thr_slider, 10, 28);
+    lv_obj_set_size(s_thr_slider, 36, 236);   /* 宽 < 高 -> LVGL 自动按竖直方向排 */
     lv_slider_set_range(s_thr_slider, 0, 100);
     lv_slider_set_value(s_thr_slider, 0, LV_ANIM_OFF);
     lv_obj_set_style_bg_color(s_thr_slider, COL_PANEL, LV_PART_MAIN);
@@ -953,20 +958,18 @@ void ui_thrust_create(lv_obj_t *parent)
     lv_obj_set_style_bg_color(s_thr_slider, lv_color_white(), LV_PART_KNOB);
     lv_obj_add_event_cb(s_thr_slider, thr_slider_cb, LV_EVENT_VALUE_CHANGED, NULL);
 
-    s_thr_val = make_label(bottom, "0 %", &lv_font_montserrat_20, COL_TEXT, 520, 48);
+    s_thr_val = make_label(thr, "0%", &lv_font_montserrat_16, COL_TEXT, 6, 268);
 
-    s_thr_btn = make_button(bottom, 600, 44, 108, 34, "THR OFF", COL_PANEL, thr_btn_cb, NULL);
-
-    make_label(bottom, "T= @20Hz", &lv_font_montserrat_14, COL_DIM, 718, 54);
+    s_thr_btn = make_button(thr, 2, 296, 52, 34, "OFF", COL_PANEL, thr_btn_cb, NULL);
 
     /* 底部按钮（y 相对 bottom 容器）：7 个，START + 6 个功能键 */
-    s_run_btn = make_button(bottom, 16,  86, 150, 44, "START",   COL_OK,     run_btn_cb, NULL);
-    make_button(bottom, 174, 86,  96, 44, "Save",    COL_ACCENT, save_btn_cb, NULL);
-    make_button(bottom, 278, 86,  96, 44, "Reset",   COL_PANEL,  reset_btn_cb, NULL);
-    make_button(bottom, 382, 86,  96, 44, "Tare",    COL_PANEL,  tare_btn_cb, NULL);
-    make_button(bottom, 486, 86,  96, 44, "Set",     COL_PANEL,  set_btn_cb, NULL);
-    make_button(bottom, 590, 86,  96, 44, "Clear",   COL_PANEL,  clear_btn_cb, NULL);
-    make_button(bottom, 694, 86,  90, 44, "Setting", COL_PANEL,  settings_btn_cb, NULL);
+    s_run_btn = make_button(bottom, 16,  60, 150, 42, "START",   COL_OK,     run_btn_cb, NULL);
+    make_button(bottom, 174, 60,  96, 42, "Save",    COL_ACCENT, save_btn_cb, NULL);
+    make_button(bottom, 278, 60,  96, 42, "Reset",   COL_PANEL,  reset_btn_cb, NULL);
+    make_button(bottom, 382, 60,  96, 42, "Tare",    COL_PANEL,  tare_btn_cb, NULL);
+    make_button(bottom, 486, 60,  96, 42, "Set",     COL_PANEL,  set_btn_cb, NULL);
+    make_button(bottom, 590, 60,  96, 42, "Clear",   COL_PANEL,  clear_btn_cb, NULL);
+    make_button(bottom, 694, 60,  90, 42, "Setting", COL_PANEL,  settings_btn_cb, NULL);
 
     lv_timer_create(ui_tick_cb, 20, NULL);
 
