@@ -19,14 +19,19 @@
 #include "dyno.h"
 #include "main.h"
 
-/* ---------------- 硬件配置：换引脚只改这一段 ---------------- */
+/* ---------------- 硬件配置 ---------------- */
 
-#define ESC_TIM                 TIM4
-#define ESC_TIM_CLK_ENABLE()    __HAL_RCC_TIM4_CLK_ENABLE()
-#define ESC_GPIO_CLK_ENABLE()   __HAL_RCC_GPIOD_CLK_ENABLE()
-#define ESC_GPIO_PORT           GPIOD
-#define ESC_GPIO_PIN            GPIO_PIN_12
-#define ESC_GPIO_AF             GPIO_AF2_TIM4
+/*
+ * PE9 = TIM1_CH1，PWM 输出。
+ *
+ * 定时器和引脚**由 CubeMX 生成**（.ioc 里 TIM1 Channel1 = PWM Generation CH1），
+ * 这里只复用生成的 htim1 句柄，不再自己配 GPIO/时钟——否则会和
+ * HAL_TIM_MspPostInit() 抢同一根脚。
+ *
+ * 注意 TIM1 是高级定时器：Init 里多一个 RepetitionCounter，
+ * 且 HAL_TIM_PWM_Start 只启动主通道输出。
+ */
+#define ESC_TIM                 (&htim1)
 #define ESC_CHANNEL             TIM_CHANNEL_1
 
 /* ---------------- 协议参数 ---------------- */
@@ -42,8 +47,6 @@
 #define ESC_TIMEOUT_MS          500U       /* 500 ms 没新指令就自动回落 */
 #define ESC_MAX_TARGET_JUMP     50.0f      /* 单条指令允许的最大跳变（%，保险丝） */
 
-static TIM_HandleTypeDef s_htim;
-
 static float    s_out;            /* 实际输出 % */
 static float    s_target;         /* 目标 % */
 static uint32_t s_last_tick;      /* 上次 Update 的时刻 */
@@ -51,12 +54,12 @@ static uint32_t s_last_cmd_ms;    /* 上次收到指令的时刻 */
 static bool     s_armed;
 static bool     s_timed_out;
 
-/* 1 us 计数基准：APB1 定时器时钟（PCLK1 x2，除数为 1 时就是 PCLK1） */
+/* TIM1 挂 APB2：1 us 计数基准（APB2 分频不为 1 时定时器时钟是 PCLK2 的两倍） */
 static uint32_t esc_timer_clock(void)
 {
-    uint32_t pclk1 = HAL_RCC_GetPCLK1Freq();
+    uint32_t pclk2 = HAL_RCC_GetPCLK2Freq();
     uint32_t hclk  = HAL_RCC_GetHCLKFreq();
-    return (pclk1 == hclk) ? pclk1 : (pclk1 * 2U);
+    return (pclk2 == hclk) ? pclk2 : (pclk2 * 2U);
 }
 
 static void esc_write_pulse_us(uint32_t us)
@@ -67,7 +70,7 @@ static void esc_write_pulse_us(uint32_t us)
     if (us < min_us) us = min_us;
     if (us > max_us) us = max_us;
 
-    __HAL_TIM_SET_COMPARE(&s_htim, ESC_CHANNEL, us);
+    __HAL_TIM_SET_COMPARE(ESC_TIM, ESC_CHANNEL, us);
 }
 
 static void esc_write_percent(float pct)
@@ -81,46 +84,28 @@ static void esc_write_percent(float pct)
 
 void ESC_Init(void)
 {
-    ESC_GPIO_CLK_ENABLE();
-    ESC_TIM_CLK_ENABLE();
-
-    /* 引脚复用推挽 */
-    GPIO_InitTypeDef gpio = {0};
-    gpio.Pin       = ESC_GPIO_PIN;
-    gpio.Mode      = GPIO_MODE_AF_PP;
-    gpio.Pull      = GPIO_NOPULL;
-    gpio.Speed     = GPIO_SPEED_FREQ_HIGH;
-    gpio.Alternate = ESC_GPIO_AF;
-    HAL_GPIO_Init(ESC_GPIO_PORT, &gpio);
-
     /*
-     * 计时基准做成 1 us/Tick：
-     *   PSC = tim_clk / 1MHz - 1
-     *   ARR = 1MHz / 50Hz - 1 = 19999  -> 一帧 20 ms
-     *   于是 CCR 直接就是脉宽微秒数，改油门不用再算。
+     * htim1 由 MX_TIM1_Init() 建好（.ioc 里 Channel1 = PWM Generation），
+     * 但 Period 可能还是输入捕获时代的值（65535 → 15.3 Hz），
+     * 这里强制把 PSC/ARR 改成 1 us 基准 + 50 Hz，避免依赖 .ioc 手填正确。
      */
     uint32_t tim_clk = esc_timer_clock();
     if (tim_clk < 1000000U) tim_clk = 1000000U;
 
-    s_htim.Instance               = ESC_TIM;
-    s_htim.Init.Prescaler         = (tim_clk / 1000000U) - 1U;
-    s_htim.Init.CounterMode       = TIM_COUNTERMODE_UP;
-    s_htim.Init.Period            = (1000000U / ESC_FRAME_HZ) - 1U;
-    s_htim.Init.ClockDivision     = TIM_CLOCKDIVISION_DIV1;
-    s_htim.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_ENABLE;
-    if (HAL_TIM_PWM_Init(&s_htim) != HAL_OK) {
-        /* 初始化失败就别开输出，宁可不动 */
-        return;
-    }
+    uint32_t psc = (tim_clk / 1000000U) - 1U;
+    uint32_t arr = (1000000U / ESC_FRAME_HZ) - 1U;   /* 19999 */
 
+    __HAL_TIM_SET_PRESCALER(ESC_TIM, psc);
+    __HAL_TIM_SET_AUTORELOAD(ESC_TIM, arr);
+    __HAL_TIM_SET_COMPARE(ESC_TIM, ESC_CHANNEL, ESC_PULSE_MIN_US);
+
+    /* 若 .ioc 没把 TIM1 配成 PWM，这里补一次通道配置（幂等） */
     TIM_OC_InitTypeDef oc = {0};
     oc.OCMode     = TIM_OCMODE_PWM1;
     oc.Pulse      = ESC_PULSE_MIN_US;    /* 上电先给 0% */
     oc.OCPolarity = TIM_OCPOLARITY_HIGH;
     oc.OCFastMode = TIM_OCFAST_DISABLE;
-    if (HAL_TIM_PWM_ConfigChannel(&s_htim, &oc, ESC_CHANNEL) != HAL_OK) {
-        return;
-    }
+    HAL_TIM_PWM_ConfigChannel(ESC_TIM, &oc, ESC_CHANNEL);
 
     s_out          = 0.0f;
     s_target       = 0.0f;
@@ -130,7 +115,10 @@ void ESC_Init(void)
     s_last_cmd_ms  = 0;
 
     /* 立刻开始输出 1000 us：电调解锁靠的就是这个 */
-    HAL_TIM_PWM_Start(&s_htim, ESC_CHANNEL);
+    if (HAL_TIM_PWM_Start(ESC_TIM, ESC_CHANNEL) != HAL_OK) {
+        /* 起不来就别发指令，宁可不动 */
+        return;
+    }
     esc_write_pulse_us(ESC_PULSE_MIN_US);
 }
 

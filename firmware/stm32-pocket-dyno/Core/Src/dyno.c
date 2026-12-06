@@ -144,11 +144,12 @@ static void command(int ch)
 
 static void sample(void)
 {
-    uint32_t pulse=Dyno_PulseUs();
-    float throttle=0.0f, thrust=0.0f;
-    if (pulse>pwm_min) {
-        throttle=pulse>=pwm_max ? 100.0f : (pulse-pwm_min)/((pwm_max-pwm_min)/100.0f);
-    }
+    /*
+     * 油门不再来自输入捕获（PE9 已改成 PWM 输出），直接上报电调实际输出值。
+     * 这样遥测里的 Throttle 和真正打到电调上的信号是一致的。
+     */
+    float throttle = ESC_GetOutput();
+    float thrust=0.0f;
     if (ina_online) INA228_Read(&electrical);
     else electrical=(ElectricalSample){0};
     if (adc_online) {

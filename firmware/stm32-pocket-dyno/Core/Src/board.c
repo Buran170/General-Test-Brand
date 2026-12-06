@@ -4,9 +4,13 @@ static volatile uint32_t pulse_us;
 
 void Dyno_BoardInit(void)
 {
-    /* CubeMX 已配置输入捕获；外设就绪后启动计数和串口接收。 */
-    if (HAL_TIM_IC_Start(&htim1, TIM_CHANNEL_1) != HAL_OK ||
-        HAL_TIM_IC_Start_IT(&htim1, TIM_CHANNEL_2) != HAL_OK) Error_Handler();
+    /*
+     * PE9 已经从「TIM1 输入捕获」改成「TIM1_CH1 PWM 输出」（驱动电调），
+     * 所以这里**不能再启动输入捕获**——对一个 PWM 模式的定时器调
+     * HAL_TIM_IC_Start 会返回错误，直接进 Error_Handler 卡在启动阶段。
+     *
+     * 油门反馈改为上报指令值（见 dyno.c 的 sample()）。
+     */
     Dyno_SerialInit();
 }
 

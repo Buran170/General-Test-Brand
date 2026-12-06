@@ -1247,7 +1247,25 @@ Time= 0.001 Thrust= 0.000 Throttle= 0.0 Power= 0.24 Voltage= 16.39 Current= 0.01
 | 帧频 | **50 Hz**（20 ms 一帧） |
 | 脉宽 | **1000 µs = 0%**，**1500 µs = 50%**，**2000 µs = 100%** |
 | 计时基准 | 1 µs/Tick（`PSC = 定时器时钟/1MHz − 1`，`ARR = 19999`），所以 **CCR 直接就是微秒数** |
-| 引脚 | 默认 **PD12 = TIM4_CH1**（换引脚只改 `esc_pwm.c` 顶部那组宏） |
+| 引脚 | **PE9 = TIM1_CH1**（PWM 输出） |
+
+**`.ioc` 必须这样配**（否则输出不到引脚上）：
+
+1. `PE9` 的模式从 **Input Capture CH1** 改成 **PWM Generation CH1**
+2. `TIM1` 的 **Channel 2**（原来的 Input Capture indirect，测下降沿）**Disable**
+3. `TIM1` 参数：Prescaler = **167**（→1 µs）、Counter Period = **19999**（→50 Hz）、
+   PWM Generation CH1 的 Pulse = **1000**（上电 0%）
+4. Project → Generate Code
+
+> `ESC_Init()` 里会把 PSC/ARR 强制改成 1 µs + 50 Hz，所以即使 .ioc 的 Period 忘了改也能跑对；
+> 但 **PE9 的引脚模式必须在 .ioc 里改成 PWM**——引脚复用是 CubeMX 生成的 `HAL_TIM_MspPostInit()` 配的。
+
+**⚠️ 代价：油门测量没了。** PE9 原来同时是油门**输入**（TIM1 CH1/CH2 都映射到 TI1，同一个脚）。
+改成输出后：
+
+- `board.c` 里不能再启动输入捕获（对 PWM 模式的定时器调 `HAL_TIM_IC_Start` 会失败并进 `Error_Handler` 卡死）
+- 遥测里的 `Throttle` 字段改为上报**电调实际输出值**（`ESC_GetOutput()`），不再来自外部脉宽
+- 设置菜单里的 `PWM Min/Max` 两项因此不再影响遥测的油门值
 
 **上电行为**：`ESC_Init()` 在 `Dyno_Run()` 最开头调用，立刻开始输出 **1000 µs 并一直保持**——
 这正好是电调的解锁条件。收到第一条 `T=` 之前，输出始终是 0%。
