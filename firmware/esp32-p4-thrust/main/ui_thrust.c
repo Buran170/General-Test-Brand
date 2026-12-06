@@ -35,7 +35,7 @@ static const char *TAG = "ui_thrust";
 /* 曲线区几何 */
 #define CH_X 16
 #define CH_Y 60
-#define CH_W 496
+#define CH_W 584
 #define CH_H 284
 
 #define COL_BG     lv_color_hex(0x0E1216)
@@ -480,12 +480,27 @@ static void ui_tick_cb(lv_timer_t *t)
 #define THR_HZ          20
 #define THR_PERIOD_MS   (1000 / THR_HZ)
 
+/*
+ * 软限速（很重要）。
+ *
+ * 滑杆是"目标值"，真正发出去的是 s_thr_out —— 它以有限斜率追目标：
+ *   - 上升 100 %/s：0 到 100 要 1 秒，防误触一下拉满
+ *   - 下降  35 %/s：100 到 0 要 2.9 秒，**故意比上升慢**
+ *
+ * 为什么下降要慢：电机急减速会变成发电机，动能灌回母线。
+ * 母线电容吃不下就是电压尖峰，轻则过压保护，重则炸电容。
+ * 所以"松手即归零"这个直觉在这类台子上是错的。
+ */
+#define THR_SLEW_UP     100.0f   /* %/s */
+#define THR_SLEW_DOWN    35.0f   /* %/s */
+
 static lv_obj_t   *s_thr_slider;
 static lv_obj_t   *s_thr_val;
 static lv_obj_t   *s_thr_btn;
 static lv_timer_t *s_thr_timer;
-static bool        s_thr_on;
-static float       s_thr_pct;
+static bool        s_thr_on;      /* 目标：是否允许输出 */
+static float       s_thr_target;  /* 滑杆设的目标值 */
+static float       s_thr_out;     /* 实际发出去的值（斜坡） */
 
 static void thr_send(float v)
 {
@@ -494,10 +509,15 @@ static void thr_send(float v)
     thrust_meter_send_raw(buf);
 }
 
-static void thr_timer_cb(lv_timer_t *t)
+/* 关机时显示目标值，开机时显示实际输出（能看见它爬坡） */
+static void thr_show_value(void)
 {
-    (void)t;
-    thr_send(s_thr_pct);
+    if (!s_thr_val) return;
+
+    float v = s_thr_on ? s_thr_out : s_thr_target;
+    char buf[16];
+    snprintf(buf, sizeof(buf), "%.0f%%", (double)v);
+    lv_label_set_text(s_thr_val, buf);
 }
 
 /* 和 HTML 的 finishStop 一致：归零后 60 ms 再补一发 */
@@ -511,46 +531,79 @@ static void thr_update_btn(void)
 {
     if (!s_thr_btn) return;
 
-    /* 竖条只有 52px 宽，标签用短词 */
+    /* 竖条只有 56px 宽，标签用短词 */
     lv_obj_t *l = lv_obj_get_child(s_thr_btn, 0);
     if (l) lv_label_set_text(l, s_thr_on ? "ON" : "OFF");
 
     lv_obj_set_style_bg_color(s_thr_btn, s_thr_on ? COL_WARN : COL_PANEL, 0);
 }
 
+static void thr_timer_cb(lv_timer_t *t)
+{
+    float target = s_thr_on ? s_thr_target : 0.0f;
+
+    float up   = THR_SLEW_UP   / (float)THR_HZ;
+    float down = THR_SLEW_DOWN / (float)THR_HZ;
+
+    float d = target - s_thr_out;
+    if (d >  up)   d =  up;
+    if (d < -down) d = -down;
+
+    s_thr_out += d;
+    if (s_thr_out < 0.0f)   s_thr_out = 0.0f;
+    if (s_thr_out > 100.0f) s_thr_out = 100.0f;
+
+    thr_send(s_thr_out);
+    thr_show_value();
+
+    /* 关闭状态下已经斜坡降到 0：收尾，停发并补一发 0 */
+    if (!s_thr_on && s_thr_out <= 0.05f) {
+        s_thr_out = 0.0f;
+        thr_send(0.0f);
+
+        lv_timer_del(t);
+        s_thr_timer = NULL;
+        lv_timer_create(thr_zero_retry_cb, 60, NULL);
+
+        ESP_LOGI(TAG, "throttle ramp-down complete");
+    }
+}
+
 static void thr_engage(bool on)
 {
-    if (on == s_thr_on) return;
-    s_thr_on = on;
-
     if (on) {
-        thr_send(s_thr_pct);
+        if (s_thr_on) return;
+        s_thr_on = true;
+
         if (!s_thr_timer) s_thr_timer = lv_timer_create(thr_timer_cb, THR_PERIOD_MS, NULL);
-        ESP_LOGI(TAG, "throttle ON  -> T=%.1f @%dHz", (double)s_thr_pct, THR_HZ);
+        ESP_LOGI(TAG, "throttle ON  target=%.1f%% (ramp up %.0f%%/s)",
+                 (double)s_thr_target, (double)THR_SLEW_UP);
     } else {
-        if (s_thr_timer) { lv_timer_del(s_thr_timer); s_thr_timer = NULL; }
-        thr_send(0.0f);
-        lv_timer_create(thr_zero_retry_cb, 60, NULL);
-        ESP_LOGI(TAG, "throttle OFF -> T=0");
+        if (!s_thr_on) return;
+        s_thr_on = false;
+
+        /*
+         * 注意：这里**不发 0**。定时器会按 THR_SLEW_DOWN 斜坡降下来，
+         * 降到 0 才真正停发——直接切 0 就是前面说的反电动势隐患。
+         */
+        if (!s_thr_timer) {
+            thr_send(0.0f);
+            lv_timer_create(thr_zero_retry_cb, 60, NULL);
+        }
+        ESP_LOGI(TAG, "throttle OFF -> ramping down at %.0f%%/s", (double)THR_SLEW_DOWN);
     }
 
     thr_update_btn();
+    thr_show_value();
 }
 
 static void thr_slider_cb(lv_event_t *e)
 {
     lv_obj_t *sl = lv_event_get_target(e);
-    int v = (int)lv_slider_get_value(sl);
-    s_thr_pct = (float)v;
+    s_thr_target = (float)(int)lv_slider_get_value(sl);
 
-    if (s_thr_val) {
-        char buf[16];
-        snprintf(buf, sizeof(buf), "%d %%", v);
-        lv_label_set_text(s_thr_val, buf);
-    }
-
-    /* 拖动时立刻发一发，不用等下一个 50 ms 节拍 */
-    if (s_thr_on) thr_send(s_thr_pct);
+    /* 只改目标值：真正发出去的值由定时器按斜率追上来 */
+    thr_show_value();
 }
 
 static void thr_btn_cb(lv_event_t *e)
@@ -844,8 +897,8 @@ void ui_thrust_create(lv_obj_t *parent)
 
     /* 三块容器：曲线（左）、数字（右）、控件（下），入场时各从不同方向滑进来 */
     lv_obj_t *left   = mk_group(parent, 0,   0,   SCR_W, 370);
-    lv_obj_t *right  = mk_group(parent, 512, 0,   194,   370);
-    lv_obj_t *thr    = mk_group(parent, 706, 0,    64,   370);
+    lv_obj_t *right  = mk_group(parent, 600, 0,   112,   370);
+    lv_obj_t *thr    = mk_group(parent, 712, 0,    72,   370);
     lv_obj_t *bottom = mk_group(parent, 0,   370, SCR_W, 110);
 
     /* 标题 + 数据状态 */
@@ -920,7 +973,7 @@ void ui_thrust_create(lv_obj_t *parent)
     apply_selection();
 
     /* 右侧数字列（x 相对 right 容器，620-596 = 24） */
-    const int px = 24;
+    const int px = 16;
     int py = CH_Y - 10;
 
     make_label(right, "Thrust (N)", &lv_font_montserrat_16, COL_DIM, px, py);
