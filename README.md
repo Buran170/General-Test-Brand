@@ -1411,4 +1411,4 @@ System Ready. CMD: '1'=Start, '0'=Stop, '2'=Reset, '3'=Tare, '4'/'s'=Settings
 
 ## 致谢与许可
 
-MCP/ASPEP 协议格式参考 STMicroelectronics MCSDK 6.x 生成源码(`aspep.c`、`mcp.c`、`mcpa.c`、`register_interface.c`)的公开实现;本工具为独立编写的上位机,不包含 ST 源码。License 待定(建议 MIT,按需修改)。
+MCP/ASPEP 协议格式参考 STMicroelectronics MCSDK 6.x 生成源码(`aspep.c`、`mcp.c`、`mcpa.c`、`register_interface.c`)的公开实现;本工具为独立编写的上位机,不包含 ST 源码。请遵守MIT协议。
