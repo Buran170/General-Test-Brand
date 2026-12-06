@@ -35,7 +35,7 @@ static const char *TAG = "ui_thrust";
 /* 曲线区几何 */
 #define CH_X 16
 #define CH_Y 60
-#define CH_W 540
+#define CH_W 496
 #define CH_H 284
 
 #define COL_BG     lv_color_hex(0x0E1216)
@@ -844,8 +844,8 @@ void ui_thrust_create(lv_obj_t *parent)
 
     /* 三块容器：曲线（左）、数字（右）、控件（下），入场时各从不同方向滑进来 */
     lv_obj_t *left   = mk_group(parent, 0,   0,   SCR_W, 370);
-    lv_obj_t *right  = mk_group(parent, 596, 0,   148,   370);
-    lv_obj_t *thr    = mk_group(parent, 744, 0,    56,   370);
+    lv_obj_t *right  = mk_group(parent, 512, 0,   194,   370);
+    lv_obj_t *thr    = mk_group(parent, 706, 0,    64,   370);
     lv_obj_t *bottom = mk_group(parent, 0,   370, SCR_W, 110);
 
     /* 标题 + 数据状态 */
@@ -855,7 +855,7 @@ void ui_thrust_create(lv_obj_t *parent)
     lv_label_set_text(s_tag, "NO DATA");
     lv_obj_set_style_text_color(s_tag, COL_DIM, 0);
     lv_obj_set_style_text_font(s_tag, &lv_font_montserrat_20, 0);
-    lv_obj_align(s_tag, LV_ALIGN_TOP_RIGHT, -16, 14);
+    lv_obj_align(s_tag, LV_ALIGN_TOP_RIGHT, -96, 14);   /* 让开右侧油门竖条 */
 
     /* 坐标尺（上沿）：左边跟槽位0，右边跟槽位1 */
     s_axis_max = make_label(left, "20.0 N", &lv_font_montserrat_16, COL_DIM, CH_X, CH_Y - 22);
@@ -946,11 +946,11 @@ void ui_thrust_create(lv_obj_t *parent)
      * 油门竖滑杆：照上位机 HTML 油门模块的协议，T=xx.x\n @20Hz。
      * 放最右侧一条 56px 宽的竖条——横着放底部会挤爆（之前就溢出过）。
      */
-    make_label(thr, "Thr", &lv_font_montserrat_14, COL_DIM, 4, 4);
+    make_label(thr, "Thr", &lv_font_montserrat_14, COL_DIM, 8, 8);
 
     s_thr_slider = lv_slider_create(thr);
-    lv_obj_set_pos(s_thr_slider, 10, 28);
-    lv_obj_set_size(s_thr_slider, 36, 236);   /* 宽 < 高 -> LVGL 自动按竖直方向排 */
+    lv_obj_set_pos(s_thr_slider, 14, 30);
+    lv_obj_set_size(s_thr_slider, 36, 268);   /* 宽 < 高 -> LVGL 自动按竖直方向排 */
     lv_slider_set_range(s_thr_slider, 0, 100);
     lv_slider_set_value(s_thr_slider, 0, LV_ANIM_OFF);
     lv_obj_set_style_bg_color(s_thr_slider, COL_PANEL, LV_PART_MAIN);
@@ -958,9 +958,9 @@ void ui_thrust_create(lv_obj_t *parent)
     lv_obj_set_style_bg_color(s_thr_slider, lv_color_white(), LV_PART_KNOB);
     lv_obj_add_event_cb(s_thr_slider, thr_slider_cb, LV_EVENT_VALUE_CHANGED, NULL);
 
-    s_thr_val = make_label(thr, "0%", &lv_font_montserrat_16, COL_TEXT, 6, 268);
+    s_thr_val = make_label(thr, "0%", &lv_font_montserrat_16, COL_TEXT, 12, 304);
 
-    s_thr_btn = make_button(thr, 2, 296, 52, 34, "OFF", COL_PANEL, thr_btn_cb, NULL);
+    s_thr_btn = make_button(thr, 4, 332, 56, 34, "OFF", COL_PANEL, thr_btn_cb, NULL);
 
     /* 底部按钮（y 相对 bottom 容器）：7 个，START + 6 个功能键 */
     s_run_btn = make_button(bottom, 16,  60, 150, 42, "START",   COL_OK,     run_btn_cb, NULL);
