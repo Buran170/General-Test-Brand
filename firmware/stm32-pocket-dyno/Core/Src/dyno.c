@@ -13,6 +13,7 @@ static ElectricalSample electrical;
 static enum { COMMAND, INDEX, VALUE, TCMD } menu;
 static char line[32];
 static unsigned used, selected;
+static bool bad;             /* T= 行整行作废标记（遇到非法字符时置位） */
 static float throttle_cmd;   /* 收到的 T= 值（0~100），本板无油门输出，仅记录 */
 static const char ready_text[]="System Ready. CMD: '1'=Start, '0'=Stop, '2'=Reset, '3'=Tare, '4'=Settings, 'T='=Throttle\r\n";
 
@@ -76,6 +77,7 @@ static void command(int ch)
          */
         if (ch == 'T' || ch == 't') {
             used = 0;
+            bad  = false;
             menu = TCMD;
             return;
         }
@@ -96,10 +98,19 @@ static void command(int ch)
             break;
         }
     } else if (menu == TCMD) {
-        /* 收到 T= 之后一路吃到换行；20 Hz 连发，所以这里**不能打印任何东西** */
+        /*
+         * 收到 T= 之后一路吃到换行；20 Hz 连发，所以这里**不能打印任何东西**。
+         *
+         * 关键教训：早期版本把 '=' 当非法字符、并立即退回 COMMAND，
+         * 结果 "T=45.0" 里的 '4' 落进命令解析 -> 进设置菜单，遥测直接断流
+         * （P4 上表现成 NO DATA）。所以：
+         *   1) '=' 和空白是分隔符，跳过
+         *   2) 出现其它非法字符时**只标记整行作废，仍然吞到换行**
+         *      绝不能中途退回命令态，否则后半行会被当成单字符命令执行
+         */
         if (ch == '\r' || ch == '\n') {
             line[used] = '\0';
-            if (used) {
+            if (!bad && used) {
                 float v = (float)atof(line);
                 if (v < 0.0f) v = 0.0f;
                 if (v > 100.0f) v = 100.0f;
@@ -107,16 +118,19 @@ static void command(int ch)
                 ESC_SetThrottle(v);   /* 交给 esc_pwm 做斜率限制 + 输出 */
             }
             used = 0;
+            bad  = false;
             menu = COMMAND;
             return;
+        }
+        if (ch == '=' || ch == ' ' || ch == '\t' || ch == ':') {
+            return;                   /* 分隔符：跳过 */
         }
         if ((ch >= '0' && ch <= '9') || ch == '.' || ch == '-' || ch == '+') {
             if (used < sizeof line - 1) line[used++] = (char)ch;   /* 不回声 */
             return;
         }
-        /* 非法字符：丢整条，退回命令态 */
-        used = 0;
-        menu = COMMAND;
+        bad = true;                   /* 整行作废，但继续吞到换行 */
+        return;
     } else if (menu == INDEX) {
         if (ch=='s' || ch=='S') {
             menu=COMMAND;
